@@ -15,8 +15,23 @@ function LogEntry({ l, S, ro, authors }) {
   const [d, setD] = useState(l.date || '');
   const [a, setA] = useState(l.author || '');
   const [t, setT] = useState(l.text || '');
-  const open = () => { setD(l.date || ''); setA(l.author || ''); setT(l.text || ''); setEdit(true); };
-  const save = () => { const x = t.trim(); if (!x) return; S.patchLog(l.id, { date: d || todayStr(), author: a, text: x }); setEdit(false); };
+  const row = S.rows.find((x) => x.id === l.rowId);
+  const target = S.customers.find((c) => c.id === row?.customer && !c.internal);
+  const [shareTo, setShareTo] = useState('');
+  const [original, setOriginal] = useState(null);
+  const changed = edit && (original.customer !== row?.customer || original.shared !== l.sharedCustomer);
+  const open = () => {
+    setD(l.date || ''); setA(l.author || ''); setT(l.text || '');
+    setOriginal({ customer: row?.customer, shared: l.sharedCustomer });
+    setShareTo(target && l.sharedCustomer === target.id ? target.id : '');
+    setEdit(true);
+  };
+  const save = () => {
+    const x = t.trim();
+    if (!x || changed || ro || (shareTo && shareTo !== target?.id)) return;
+    S.patchLog(l.id, { date: d || todayStr(), author: a, text: x, sharedCustomer: shareTo || null });
+    setEdit(false);
+  };
   const small = { border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 11, color: V.muted2, padding: '2px 6px', borderRadius: 4 };
   const opts = a && !authors.includes(a) ? [...authors, a] : authors;
   return (
@@ -38,9 +53,16 @@ function LogEntry({ l, S, ro, authors }) {
             <textarea value={t} onChange={(e) => setT(e.target.value)} rows={4} autoFocus
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save(); if (e.key === 'Escape') { e.stopPropagation(); setEdit(false); } }}
               style={{ ...fld, height: 'auto', padding: '6px 8px', lineHeight: 1.5, resize: 'vertical' }} />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: target ? 'pointer' : 'default' }}>
+              <input type="checkbox" aria-label="客戶可見" checked={!!target && shareTo === target.id}
+                disabled={!target || changed || ro} onChange={(e) => setShareTo(e.target.checked ? target.id : '')} />
+              客戶可見
+              <span className="hint">{target ? (shareTo ? target.name + ' 可查看日期與內容' : '未勾選僅供內部查看') : '僅限外部客戶分頁'}</span>
+            </label>
+            {changed && <div role="alert">客戶或分享狀態已變更，請取消後重新編輯。</div>}
             <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
               <button onClick={() => setEdit(false)} style={{ ...lineBtn, height: 28, fontSize: 12 }}>取消</button>
-              <button onClick={save} disabled={!t.trim()} style={{ ...darkBtn, height: 28, fontSize: 12, opacity: t.trim() ? 1 : 0.5 }}>儲存</button>
+              <button onClick={save} disabled={!t.trim() || changed || ro} style={{ ...darkBtn, height: 28, fontSize: 12, opacity: t.trim() ? 1 : 0.5 }}>儲存</button>
             </div>
           </div>
         ) : (
