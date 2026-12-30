@@ -165,16 +165,16 @@ export { GANTT_LW, MIN_DW, useBoxW, fitDW, DIM, useFocus, FOCUS_BAR, focusHint, 
    P7：時程圖（原本「工程清單 → 工程排程」「複合排程」「生產排程 → 時程圖」合併成一頁）
    ============================================================ */
 const TL_MODES = [['eng', '工程排程'], ['plan', '生產排程'], ['both', '工程＋生產']];
-// cust：客戶帳號（不顯示優先度、撞機台、HW），也沒有「工程＋生產」合併檢視
+// cust：客戶帳號（不顯示優先度、撞機台、HW），合併檢視沿用客戶可見資料
 function TimelinePage({ S, D, mode, setMode, picked, setPicked, Gantt, cust, onOpenRow, onOpenPlan }) {
   const openAny = (rid) => (rid[0] === 'e' ? onOpenRow : onOpenPlan)(rid.slice(1));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div className="seg" role="group" aria-label="時程圖內容">
-          {TL_MODES.filter(([k]) => !cust || k !== 'both').map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}
+          {TL_MODES.map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}
         </div>
-        <span className="muted" style={{ fontSize: 12 }}>{mode === 'eng' ? '工程清單的工作，依截止日與預計天數畫出' : mode === 'plan' ? '機台生產排程' : '同一台機台的工程工作與生產排程放在一起，方便看有沒有撞期'}</span>
+        <span className="muted" style={{ fontSize: 12 }}>{mode === 'eng' ? '工程清單的工作，依截止日與預計天數畫出' : mode === 'plan' ? '機台生產排程' : cust ? '依機台合併顯示您可查看的工程與生產排程' : '同一台機台的工程工作與生產排程放在一起，方便看有沒有撞期'}</span>
       </div>
       {mode === 'eng'
         ? (D.rows.length ? <Gantt D={D} picked={picked} setPicked={setPicked} cust={cust} onOpen={onOpenRow} /> : <div style={{ background: V.surface, border: `1px dashed ${V.line3}`, borderRadius: 10, padding: 48, textAlign: 'center', fontSize: 14, color: V.muted2 }}>工程清單中還沒有資料。</div>)
