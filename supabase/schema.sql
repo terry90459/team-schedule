@@ -4,6 +4,29 @@
 -- 可以重複執行（已存在的東西會略過或更新），不會刪資料。
 -- =====================================================================
 
+-- 在同一交易開頭依序鎖定既有檢視與資料表，避免輪詢先持有檢視鎖、
+-- 再等候 profiles 時與後續 DDL 互鎖。若正忙，回滾本輪的鎖再短暫重試。
+do $$
+declare
+  rel text;
+begin
+  for attempt in 1..20 loop
+    begin
+      foreach rel in array array['cust_logs','cust_items','cust_plans','cust_settings',
+        'eng_logs','eng_files','eng_items','prod_plans','customers','members',
+        'machines','settings','signup_allow','profiles'] loop
+        if to_regclass('public.' || rel) is not null then
+          execute format('lock table public.%I in access exclusive mode nowait', rel);
+        end if;
+      end loop;
+      exit;
+    exception when lock_not_available then
+      if attempt = 20 then raise; end if;
+      perform pg_sleep(0.1);
+    end;
+  end loop;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 1. 帳號：狀態（status）與權限（role）分開
 --    status：pending 待核准／active 使用中／disabled 已停用（後兩者以外都看不到資料）
