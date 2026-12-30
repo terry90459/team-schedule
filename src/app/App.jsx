@@ -309,7 +309,7 @@ function App({ sb = null, profile = null }) {
         {view === 'plan' && <PlanListPage S={S} sel={sel && sel.kind === 'plan' ? sel.id : null} open={openPlan} showScope={showScope} head={head} goTimeline={goTimeline} />}
         {view === 'timeline' && <>
           {head({ title: '時程圖', sub: '工程工作依截止日與預計天數往回推；生產排程依開始、結束日' })}
-          <div className="page-body"><TimelinePage S={S} D={D} mode={cu && tlMode === 'both' ? 'eng' : tlMode} setMode={setTlMode} picked={picked} setPicked={setPicked} Gantt={Gantt} cust={cu} onOpenRow={openRow} onOpenPlan={openPlan} /></div>
+          <div className="page-body"><TimelinePage S={S} D={D} mode={tlMode} setMode={setTlMode} picked={picked} setPicked={setPicked} Gantt={Gantt} cust={cu} onOpenRow={openRow} onOpenPlan={openPlan} /></div>
         </>}
         {view === 'overview' && <>
           {head({ title: '總覽', sub: `${S.rows.length} 件工作・${S.plans.length} 筆排程` })}
