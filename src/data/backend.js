@@ -13,18 +13,18 @@ const RES = ['rows', 'plans', 'logs', 'files', 'members', 'machines', 'settings'
 
 // ---------- Supabase ----------
 // 這版網頁需要的資料庫版本（= supabase/schema.sql 最後的 schema_version()）；改 schema 時兩邊一起加 1
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 const SCHEMA_URL = 'https://github.com/terry90459/team-schedule/blob/main/supabase/schema.sql';
 const SB_TABLE = { rows: 'eng_items', plans: 'prod_plans', logs: 'eng_logs', files: 'eng_files', members: 'members', machines: 'machines', settings: 'settings', customers: 'customers' };
 // 客戶帳號：只讀資料庫開放的檢視表（部分欄位、只有自己的分頁），其他資源一律不讀
 // settings → cust_settings 只有「日曆天／工作天」（v4 起，畫工程時程圖用）
-const SB_CUST_VIEW = { rows: 'cust_items', plans: 'cust_plans', settings: 'cust_settings' };
-const CUST_RES = new Set(['rows', 'plans', 'customers', 'settings']);
+const SB_CUST_VIEW = { rows: 'cust_items', logs: 'cust_logs', plans: 'cust_plans', settings: 'cust_settings' };
+const CUST_RES = new Set(['rows', 'plans', 'logs', 'customers', 'settings']);
 // 前端欄位 → 資料庫欄位（沒列出的同名）
 const SB_RENAME = {
   rows: { custOwner: 'cust_owner', order: 'sort_order', updatedBy: 'updated_by', customer: 'customer_id' },
   plans: { group: 'grp', start: 'start_date', end: 'end_date', updatedBy: 'updated_by', customer: 'customer_id' },
-  logs: { rowId: 'row_id', date: 'log_date', text: 'body' },
+  logs: { rowId: 'row_id', date: 'log_date', text: 'body', sharedCustomer: 'shared_customer_id' },
   files: { rowId: 'row_id' },
   members: { profileId: 'profile_id' },
 };
@@ -32,11 +32,11 @@ const SB_READONLY = new Set(['profileId']); // 只能由資料庫設定（帳號
 const SB_COLS = {
   rows: ['item', 'owner', 'custOwner', 'machine', 'status', 'due', 'priority', 'remark', 'days', 'order', 'updated', 'updatedBy', 'customer'],
   plans: ['machine', 'group', 'product', 'hw', 'start', 'end', 'remark', 'updated', 'updatedBy', 'customer'],
-  logs: ['rowId', 'date', 'author', 'text', 'created', 'updated'],
+  logs: ['rowId', 'date', 'author', 'text', 'sharedCustomer', 'created', 'updated'],
   files: ['rowId', 'name', 'kind', 'url', 'created'],
   members: ['name', 'sort', 'team', 'profileId'], machines: ['name'], settings: ['workdays'], customers: ['name', 'sort', 'internal'],
 };
-const SB_NULL = new Set(['due', 'start', 'end', 'days', 'date', 'customer']); // 空字串存成 NULL
+const SB_NULL = new Set(['due', 'start', 'end', 'days', 'date', 'customer', 'sharedCustomer']); // 空字串存成 NULL
 function toDb(res, obj) {
   const out = {}, ren = SB_RENAME[res] || {};
   for (const k of SB_COLS[res]) {
@@ -71,6 +71,7 @@ function supabaseBackend(sb, onLive, cust) {
           const { data, error } = await sb.from(T).select('*').range(from, from + 999);
           if (error) {
             // 資料庫還沒更新到 v4（沒有 cust_settings）：當作日曆天，不跳錯誤
+            if (cust && res === 'logs' && ['42P01', 'PGRST205'].includes(error.code)) { cb([]); return; }
             if (cust && res === 'settings') { cb([]); return; }
             onErr && onErr(error); return;
           }

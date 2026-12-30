@@ -10,7 +10,7 @@ import { LogEntry, sortLogs } from './logs';
 
 /* ============================================================
    V2：工作詳情（右側面板）——所有欄位都在這裡改；清單只負責看
-   客戶帳號：全部唯讀，看不到紀錄與附件
+   客戶帳號：全部唯讀，只顯示已分享紀錄，不顯示附件
    ============================================================ */
 function ItemDetail({ id, S, onClose, clash }) {
   const r = S.rows.find((x) => x.id === id);
@@ -75,7 +75,7 @@ function ItemDetail({ id, S, onClose, clash }) {
           <CellText key={r.id + 'r'} multiline grow className="d-in" value={r.remark} onCommit={set('remark')} disabled={ro} placeholder="—" style={{ resize: 'none', overflow: 'hidden' }} />
           {!cu && <><label style={{ alignSelf: 'start', paddingTop: 6 }}>附件</label><div style={{ padding: '4px 0 0 4px' }}><FileList r={r} S={S} ro={ro} wide /></div></>}
         </div>
-        {!cu && <LogSection r={r} S={S} ro={ro} />}
+        <LogSection key={r.id} r={r} S={S} ro={ro || cu} />
       </div>
       {!cu && (
         <div className="d-foot">
@@ -96,15 +96,25 @@ function DeleteBtn({ onDelete, label = '刪除這筆' }) {
 
 // 進度紀錄：上面寫、下面依時間列出
 function LogSection({ r, S, ro }) {
-  const logs = sortLogs(S.logs.filter((l) => l.rowId === r.id));
+  const target = S.customers.find((c) => c.id === r.customer && !c.internal);
+  const [shareTo, setShareTo] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setShareTo(''); }, [r.customer]);
+  const shared = (l) => !!target && !!l.sharedCustomer && l.sharedCustomer === target.id;
+  const logs = sortLogs(S.logs.filter((l) => l.rowId === r.id && (!S.isCust || shared(l))));
   const [date, setDate] = useState(todayStr);
   const [author, setAuthor] = useState(() => S.me || lsGet('log.author') || r.owner || '');
   const [text, setText] = useState('');
   const ta = useRef(null);
   const authors = author && !S.owners.includes(author) ? [...S.owners, author] : S.owners;
-  const submit = () => {
+  const submit = async () => {
     const t = text.trim(); if (!t) return;
-    S.addLog({ rowId: r.id, date: date || todayStr(), author, text: t });
+    if (saving || ro || (shareTo && shareTo !== target?.id)) return;
+    setSaving(true);
+    const saved = await S.addLog({ rowId: r.id, date: date || todayStr(), author, text: t, sharedCustomer: shareTo });
+    setSaving(false);
+    if (!saved) return;
+    setShareTo('');
     lsSet('log.author', author); setText('');
   };
   return (
@@ -112,23 +122,37 @@ function LogSection({ r, S, ro }) {
       <h3>進度紀錄<span className="mono muted" style={{ fontSize: 11, fontWeight: 400 }}>{logs.length} 則</span></h3>
       {!ro && (
         <div style={{ border: `1px solid ${V.line2}`, borderRadius: 10, marginBottom: 14, background: V.surface }}>
-          <textarea ref={ta} value={text} onChange={(e) => setText(e.target.value)} rows={2} aria-label="新增進度紀錄" placeholder="做了什麼、遇到什麼問題、下一步…"
+          <textarea disabled={saving} ref={ta} value={text} onChange={(e) => setText(e.target.value)} rows={2} aria-label="新增進度紀錄" placeholder="做了什麼、遇到什麼問題、下一步…"
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); } if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur(); } }}
             style={{ width: '100%', border: 'none', borderRadius: '10px 10px 0 0', padding: '10px 12px', fontSize: 13, lineHeight: 1.5, resize: 'vertical', background: 'transparent', outline: 'none' }} />
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '6px 8px', borderTop: `1px solid ${V.line}` }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', fontSize: 12, color: shareTo ? V.ink : V.muted }}>
+            <input type="checkbox" checked={!!target && shareTo === target.id} disabled={saving || !target}
+              onChange={(e) => setShareTo(e.target.checked ? target.id : '')} />
+            客戶可見
+            <span className="hint">{target ? (shareTo ? target.name + ' 可查看日期與內容' : '未勾選僅供內部查看') : '僅限外部客戶分頁'}</span>
+          </label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '6px 8px', borderTop: `1px solid ${V.line}` }}>
             <input type="date" aria-label="紀錄日期" value={date} onChange={(e) => setDate(e.target.value)} className="d-in" style={{ width: 132, height: 28, fontFamily: MONO, fontSize: 12 }} />
             <select aria-label="紀錄人" value={author} onChange={(e) => setAuthor(e.target.value)} className="d-in" style={{ width: 'auto', height: 28, fontSize: 12 }}>
               <option value="">（未填紀錄人）</option>
               {authors.map((o) => <option key={o} value={o}>{o}</option>)}
             </select>
             <span className="hint" style={{ marginLeft: 'auto' }}>Ctrl+Enter</span>
-            <button className="btn btn-sm btn-primary" disabled={!text.trim()} onClick={submit}>新增</button>
+            <button className="btn btn-sm btn-primary" disabled={saving || !text.trim()} onClick={submit}>新增</button>
           </div>
         </div>
       )}
       {logs.length === 0
         ? <div className="hint" style={{ padding: '8px 0' }}>還沒有進度紀錄。</div>
-        : logs.map((l) => <LogEntry key={l.id} l={l} S={S} ro={ro} authors={S.owners} />)}
+        : logs.map((l) => (
+          <div key={l.id}>
+            {!S.isCust && <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: V.muted }}>
+              <span>{shared(l) ? '客戶可見 · ' + target.name : '僅內部'}</span>
+              {!ro && !!l.sharedCustomer && <button className="btn btn-sm" onClick={() => S.patchLog(l.id, { sharedCustomer: null })}>取消分享</button>}
+            </div>}
+            <LogEntry l={l} S={S} ro={ro} authors={S.owners} />
+          </div>
+        ))}
     </div>
   );
 }

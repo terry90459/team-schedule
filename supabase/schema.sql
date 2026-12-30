@@ -509,9 +509,9 @@ grant execute on function public.keepalive() to anon, authenticated;
 -- 9. 客戶分頁與可見範圍
 --    · 工程清單、生產排程的每一筆都屬於一個分頁（customer_id），由所在分頁自動決定
 --    · 管理員：看得到全部；只能看／工程師／Planner：profiles.tabs 是 null = 全部，否則只限這些分頁
---    · 客戶帳號（role = customer）：一律唯讀，只能透過 cust_items / cust_plans 讀自己分頁的部分欄位，
+--    · 客戶帳號（role = customer）：一律唯讀，只能透過 cust_items / cust_logs / cust_plans 讀自己分頁的部分欄位，
 --      以及 cust_settings（只有「日曆天／工作天」，畫工程時程圖用）；
---      基本資料表、進度紀錄、附件、成員、機台都讀不到
+--      基本資料表、未分享的進度紀錄、附件、成員、機台都讀不到
 --    （public repo：第一次建立時分頁叫「客戶 1」，請在網頁上改成實際客戶名稱）
 -- ---------------------------------------------------------------------
 do $$
@@ -625,6 +625,15 @@ create or replace view public.cust_items as
   select i.id, i.item, i.owner, i.cust_owner, i.machine, i.status, i.due, i.remark, i.sort_order, i.customer_id, i.days
     from public.eng_items i join public.customers c on c.id = i.customer_id and not c.internal
    where public.app_role() = 'customer' and i.customer_id = any(coalesce(public.my_tabs(), '{}'));
+-- V5 未分享時為 NULL，案件改分頁不轉授其他客戶
+alter table public.eng_logs add column if not exists shared_customer_id text references public.customers(id) on delete set null;
+create or replace view public.cust_logs with (security_barrier = true) as
+  select l.id, l.row_id, l.log_date, l.body, l.shared_customer_id
+    from public.eng_logs l
+    join public.cust_items i on i.id = l.row_id and i.customer_id = l.shared_customer_id
+   where l.shared_customer_id is not null;
+revoke all on public.cust_logs from public, anon, authenticated;
+grant select on public.cust_logs to authenticated;
 create or replace view public.cust_plans as
   select p.id, p.machine, p.grp, p.product, p.start_date, p.end_date, p.customer_id
     from public.prod_plans p join public.customers c on c.id = p.customer_id and not c.internal
@@ -712,6 +721,6 @@ grant execute on function public.restore_backup(jsonb) to authenticated;
 --    （放在檔案最後：前面全部執行成功才會更新版本號）
 -- ---------------------------------------------------------------------
 create or replace function public.schema_version() returns int
-language sql immutable as $$ select 4 $$;
+language sql immutable as $$ select 5 $$;
 revoke execute on function public.schema_version() from public;
 grant execute on function public.schema_version() to anon, authenticated;

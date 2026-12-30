@@ -166,9 +166,16 @@ function useStore(sb, profile) {
       offerUndo(`已刪除排程「${p.machine || ''} ${p.product || p.group || ''}」`, [['plans', [p]]]);
     },
     // 進度紀錄
-    addLog({ rowId, date, author, text }) {
+    async addLog({ rowId, date, author, text, sharedCustomer }) {
       const id = 'l' + uid().slice(1), t = stamp();
-      return C('logs', id, { rowId, date, author: author || '', text, created: t, updated: t }).then(() => api.patch(rowId, {}));
+      const body = { rowId, date, author: author || '', text, created: t, updated: t };
+      if (sharedCustomer) body.sharedCustomer = sharedCustomer;
+      const saved = await run('logs/' + id, async () => {
+        await be().create('logs', id, body);
+        return true;
+      });
+      if (saved) api.patch(rowId, {});
+      return !!saved;
     },
     patchLog(id, p) { return U('logs', id, { ...p, updated: stamp() }); },
     async delLog(id) {
